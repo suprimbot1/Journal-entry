@@ -1,0 +1,601 @@
+@page "/all-details"
+@using MauiApp6.Services
+@inject JournalService JournalService
+@inject NavigationManager NavigationManager
+
+<div class="timeline-container">
+    <!-- Header -->
+    <div class="timeline-header">
+        <div>
+            <h1>Journal Timeline</h1>
+            <p>Browse and search your past entries</p>
+        </div>
+        <button class="back-button" @onclick="GoBack">← Back</button>
+    </div>
+
+    <div class="timeline-content">
+        <!-- Left Sidebar - Calendar -->
+        <div class="calendar-sidebar">
+            <div class="calendar-wrapper">
+                <div class="calendar-header">
+                    <button @onclick="PreviousMonth" class="nav-btn">&lt;</button>
+                    <h3>@currentMonth.ToString("MMMM yyyy")</h3>
+                    <button @onclick="NextMonth" class="nav-btn">&gt;</button>
+                </div>
+
+                <div class="calendar-grid">
+                    <div class="day-header">Su</div>
+                    <div class="day-header">Mo</div>
+                    <div class="day-header">Tu</div>
+                    <div class="day-header">We</div>
+                    <div class="day-header">Th</div>
+                    <div class="day-header">Fr</div>
+                    <div class="day-header">Sa</div>
+
+                    @foreach (var day in GetDaysInMonth())
+                    {
+                        var hasEntry = HasEntryOnDate(day);
+                        var isToday = day.Date == DateTime.Today;
+                        var cssClass = (hasEntry ? "has-entry" : "") + (isToday ? " today" : "");
+
+                        <button class="calendar-day @cssClass" 
+                                @onclick="() => SelectDate(day)"
+                                disabled="@(!hasEntry)">
+                            @day.Day
+                        </button>
+                    }
+                </div>
+
+                <div class="legend">
+                    <div class="legend-item">
+                        <span class="legend-dot has-entry-dot"></span>
+                        <span>Has entry</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Content - Entries -->
+        <div class="entries-main">
+            <!-- Filters -->
+            <div class="filters-section">
+                <div class="filter-group">
+                    <label>All Moods</label>
+                    <select @onchange="OnMoodFilterChange">
+                        <option value="">All Moods</option>
+                        <option value="Happy">Happy</option>
+                        <option value="Sad">Sad</option>
+                        <option value="Calm">Calm</option>
+                        <option value="Excited">Excited</option>
+                        <option value="Anxious">Anxious</option>
+                        <option value="Neutral">Neutral</option>
+                    </select>
+                </div>
+
+                <div class="filter-group">
+                    <label>All Tags</label>
+                    <select @onchange="OnTagFilterChange">
+                        <option value="">All Tags</option>
+                        @foreach (var tag in GetAvailableTags())
+                        {
+                            <option value="@tag">@tag</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <!-- Recent Entries -->
+            <div class="recent-entries">
+                <h2>
+                    <span class="calendar-icon">📅</span>
+                    Recent Entries
+                </h2>
+
+                @if (filteredEntries.Count == 0)
+                {
+                    <div class="no-entries">
+                        <p>No entries found matching your filters.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="entries-list-wrapper">
+                        @foreach (var entry in filteredEntries)
+                        {
+                            <div class="entry-card-timeline">
+                                <div class="entry-header-timeline">
+                                    <div class="entry-date-info">
+                                        <span class="entry-day">@entry.Date.ToString("dddd, MMMM d, yyyy")</span>
+                                        <span class="mood-badge-timeline">@entry.PrimaryMood</span>
+                                    </div>
+                                </div>
+
+                                <p class="entry-preview">@GetEntryPreview(entry.Text)</p>
+
+                                @if (entry.Tags?.Count > 0)
+                                {
+                                    <div class="tags-timeline">
+                                        @foreach (var tag in entry.Tags)
+                                        {
+                                            <span class="tag-badge-timeline">♡ @tag</span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<JournalEntry> allEntries = new();
+    private List<JournalEntry> filteredEntries = new();
+    private DateTime currentMonth = DateTime.Now;
+    private string selectedMoodFilter = "";
+    private string selectedTagFilter = "";
+
+    protected override void OnInitialized()
+    {
+        LoadEntries();
+    }
+
+    private void LoadEntries()
+    {
+        allEntries = JournalService.GetAllEntries().ToList();
+        ApplyFilters();
+    }
+
+    private void ApplyFilters()
+    {
+        filteredEntries = allEntries
+            .Where(e =>
+            {
+                bool moodMatch = string.IsNullOrEmpty(selectedMoodFilter) || e.PrimaryMood == selectedMoodFilter;
+                bool tagMatch = string.IsNullOrEmpty(selectedTagFilter) || (e.Tags?.Contains(selectedTagFilter) ?? false);
+                return moodMatch && tagMatch;
+            })
+            .OrderByDescending(e => e.Date)
+            .ToList();
+    }
+
+    private void OnMoodFilterChange(ChangeEventArgs e)
+    {
+        selectedMoodFilter = e.Value?.ToString() ?? "";
+        ApplyFilters();
+    }
+
+    private void OnTagFilterChange(ChangeEventArgs e)
+    {
+        selectedTagFilter = e.Value?.ToString() ?? "";
+        ApplyFilters();
+    }
+
+    private List<DateTime> GetDaysInMonth()
+    {
+        var days = new List<DateTime>();
+        var firstDay = new DateTime(currentMonth.Year, currentMonth.Month, 1);
+        var daysInMonth = DateTime.DaysInMonth(currentMonth.Year, currentMonth.Month);
+
+        // Add days from previous month
+        var dayOfWeek = (int)firstDay.DayOfWeek;
+        var previousMonthDays = DateTime.DaysInMonth(firstDay.AddMonths(-1).Year, firstDay.AddMonths(-1).Month);
+        for (int i = dayOfWeek - 1; i >= 0; i--)
+        {
+            days.Add(firstDay.AddDays(-i - 1));
+        }
+
+        // Add days of current month
+        for (int i = 1; i <= daysInMonth; i++)
+        {
+            days.Add(new DateTime(currentMonth.Year, currentMonth.Month, i));
+        }
+
+        // Add days from next month
+        var remainingDays = 42 - days.Count; // 6 weeks * 7 days
+        for (int i = 1; i <= remainingDays; i++)
+        {
+            days.Add(firstDay.AddMonths(1).AddDays(daysInMonth + i - 1));
+        }
+
+        return days;
+    }
+
+    private bool HasEntryOnDate(DateTime date)
+    {
+        return allEntries.Any(e => e.Date.Date == date.Date);
+    }
+
+    private void SelectDate(DateTime date)
+    {
+        if (HasEntryOnDate(date))
+        {
+            // Scroll to entries for that date or filter by date
+            // For now, we'll just keep the current view
+        }
+    }
+
+    private void PreviousMonth()
+    {
+        currentMonth = currentMonth.AddMonths(-1);
+    }
+
+    private void NextMonth()
+    {
+        currentMonth = currentMonth.AddMonths(1);
+    }
+
+    private List<string> GetAvailableTags()
+    {
+        return allEntries
+            .Where(e => e.Tags != null)
+            .SelectMany(e => e.Tags)
+            .Distinct()
+            .OrderBy(t => t)
+            .ToList();
+    }
+
+    private string GetEntryPreview(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return "";
+
+        const int maxLength = 100;
+        return text.Length > maxLength ? text.Substring(0, maxLength) + "..." : text;
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("/dashboard");
+    }
+}
+
+<style>
+.timeline-container {
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    min-height: 100vh;
+    padding: 24px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+.timeline-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 32px;
+    background: white;
+    padding: 28px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.timeline-header h1 {
+    margin: 0 0 8px 0;
+    color: #1a1a1a;
+    font-size: 32px;
+    font-weight: 700;
+}
+
+.timeline-header p {
+    margin: 0;
+    color: #7a8fa3;
+    font-size: 14px;
+}
+
+.back-button {
+    padding: 10px 20px;
+    background: #f0f4f8;
+    color: #6366f1;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.3s;
+}
+
+.back-button:hover {
+    background: #e0e8f0;
+    transform: translateX(-2px);
+}
+
+.timeline-content {
+    display: grid;
+    grid-template-columns: 350px 1fr;
+    gap: 24px;
+    max-width: 1400px;
+}
+
+/* Calendar Sidebar */
+.calendar-sidebar {
+    background: white;
+    padding: 24px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    height: fit-content;
+    position: sticky;
+    top: 24px;
+}
+
+.calendar-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.calendar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.calendar-header h3 {
+    margin: 0;
+    color: #1a1a1a;
+    font-size: 16px;
+    font-weight: 600;
+    flex: 1;
+    text-align: center;
+}
+
+.nav-btn {
+    width: 32px;
+    height: 32px;
+    background: #f0f4f8;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 600;
+    color: #6366f1;
+    transition: all 0.3s;
+}
+
+.nav-btn:hover {
+    background: #e0e8f0;
+}
+
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 8px;
+}
+
+.day-header {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: #7a8fa3;
+    padding: 8px 0;
+}
+
+.calendar-day {
+    aspect-ratio: 1;
+    border: 2px solid #f0f4f8;
+    background: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    color: #4a5568;
+    transition: all 0.3s;
+}
+
+.calendar-day:hover:not(:disabled) {
+    border-color: #6366f1;
+    background: #f0f4f8;
+}
+
+.calendar-day:disabled {
+    color: #cbd5e0;
+    cursor: default;
+}
+
+.calendar-day.has-entry {
+    background: #c7d2e8;
+    border-color: #6366f1;
+    color: #1a1a1a;
+    font-weight: 600;
+}
+
+.calendar-day.today {
+    border-color: #8b5cf6;
+    background: #e9d5ff;
+}
+
+.legend {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+    background: #f8fafc;
+    border-radius: 6px;
+    margin-top: 8px;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #4a5568;
+}
+
+.legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+}
+
+.has-entry-dot {
+    background: #6366f1;
+}
+
+/* Main Content */
+.entries-main {
+    background: white;
+    padding: 28px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.filters-section {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+    border-bottom: 2px solid #f0f4f8;
+}
+
+.filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.filter-group label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #7a8fa3;
+    text-transform: uppercase;
+}
+
+.filter-group select {
+    padding: 8px 12px;
+    border: 2px solid #f0f4f8;
+    border-radius: 6px;
+    background: white;
+    color: #4a5568;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.filter-group select:hover {
+    border-color: #6366f1;
+}
+
+.filter-group select:focus {
+    outline: none;
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+}
+
+.recent-entries h2 {
+    margin: 0 0 24px 0;
+    color: #1a1a1a;
+    font-size: 22px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.calendar-icon {
+    font-size: 24px;
+}
+
+.entries-list-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-height: 70vh;
+    overflow-y: auto;
+    padding-right: 12px;
+}
+
+.entries-list-wrapper::-webkit-scrollbar {
+    width: 8px;
+}
+
+.entries-list-wrapper::-webkit-scrollbar-track {
+    background: #f0f4f8;
+    border-radius: 4px;
+}
+
+.entries-list-wrapper::-webkit-scrollbar-thumb {
+    background: #cbd5e0;
+    border-radius: 4px;
+}
+
+.entries-list-wrapper::-webkit-scrollbar-thumb:hover {
+    background: #a0aec0;
+}
+
+.entry-card-timeline {
+    background: #f8fafc;
+    border: 2px solid #f0f4f8;
+    border-radius: 8px;
+    padding: 16px;
+    transition: all 0.3s;
+}
+
+.entry-card-timeline:hover {
+    border-color: #6366f1;
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.1);
+}
+
+.entry-header-timeline {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.entry-date-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.entry-day {
+    color: #1a1a1a;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.mood-badge-timeline {
+    display: inline-block;
+    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    color: white;
+    padding: 4px 12px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.entry-preview {
+    color: #4a5568;
+    font-size: 13px;
+    line-height: 1.5;
+    margin: 8px 0;
+}
+
+.tags-timeline {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.tag-badge-timeline {
+    background: #f0f4f8;
+    color: #6366f1;
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.no-entries {
+    text-align: center;
+    padding: 60px 20px;
+    color: #7a8fa3;
+}
+
+.no-entries p {
+    margin: 0;
+    font-size: 16px;
+}
+</style>

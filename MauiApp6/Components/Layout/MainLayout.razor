@@ -1,0 +1,21 @@
+﻿@inherits LayoutComponentBase
+@inject ThemeService ThemeService
+@using MauiApp6.Services
+@implements IAsyncDisposable
+
+<div class="@ThemeService.GetThemeClass()">
+    @Body
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        ThemeService.OnThemeChanged += StateHasChanged;
+        base.OnInitialized();
+    }
+
+    async ValueTask IAsyncDisposable.DisposeAsync()
+    {
+        ThemeService.OnThemeChanged -= StateHasChanged;
+    }
+}

@@ -1,0 +1,484 @@
+@page "/edit-entry/{EntryId}"
+@inject NavigationManager Navigation
+@inject JournalService JournalService
+@using System.Text.Json
+@using MauiApp6.Services
+
+<div class="new-entry-container">
+    <div class="entry-header">
+        <button class="back-button" @onclick="GoBack">← Back</button>
+    </div>
+
+    @if (currentEntry != null)
+    {
+        <div class="entry-main">
+            <div class="entry-left">
+                <!-- Entry Title and Date -->
+                <div class="entry-title-section">
+                    <h1>Edit Journal Entry</h1>
+                    <div class="entry-meta">
+                        <span class="meta-item">
+                            <span class="icon">📅</span>
+                            @currentEntry.Date.ToString("dddd, MMMM dd, yyyy")
+                        </span>
+                        <span class="meta-item">
+                            <span class="icon">🕐</span>
+                            @currentEntry.Date.ToString("hh:mm tt")
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Text Editor -->
+                <textarea 
+                    class="entry-textarea"
+                    placeholder="Start writing your thoughts..."
+                    @bind="entryText"
+                ></textarea>
+            </div>
+
+            <!-- Right Sidebar -->
+            <div class="entry-right">
+                <!-- How are you feeling? -->
+                <div class="feeling-card">
+                    <h3>😊 How are you feeling?</h3>
+                    <select class="mood-dropdown" @bind="primaryMood">
+                        <option value="">Select your primary mood</option>
+                        <option value="Happy">Happy</option>
+                        <option value="Sad">Sad</option>
+                        <option value="Calm">Calm</option>
+                        <option value="Excited">Excited</option>
+                        <option value="Anxious">Anxious</option>
+                        <option value="Neutral">Neutral</option>
+                    </select>
+                </div>
+
+                <!-- Secondary Feelings -->
+                <div class="feelings-card">
+                    <h3>Secondary feelings</h3>
+                    <p class="feelings-subtitle">Select up to 2</p>
+                    <div class="checkboxes-group">
+                        <label class="checkbox-item">
+                            <input type="checkbox" @onchange="@((ChangeEventArgs e) => HandleSecondaryMoodChange("Excited", e.Value != null && (bool)e.Value))" checked="@secondaryMoods.Contains("Excited")" />
+                            <span>Excited</span>
+                        </label>
+                        <label class="checkbox-item">
+                            <input type="checkbox" @onchange="@((ChangeEventArgs e) => HandleSecondaryMoodChange("Tired", e.Value != null && (bool)e.Value))" checked="@secondaryMoods.Contains("Tired")" />
+                            <span>Tired</span>
+                        </label>
+                        <label class="checkbox-item">
+                            <input type="checkbox" @onchange="@((ChangeEventArgs e) => HandleSecondaryMoodChange("Focused", e.Value != null && (bool)e.Value))" checked="@secondaryMoods.Contains("Focused")" />
+                            <span>Focused</span>
+                        </label>
+                        <label class="checkbox-item">
+                            <input type="checkbox" @onchange="@((ChangeEventArgs e) => HandleSecondaryMoodChange("Stressed", e.Value != null && (bool)e.Value))" checked="@secondaryMoods.Contains("Stressed")" />
+                            <span>Stressed</span>
+                        </label>
+                        <label class="checkbox-item">
+                            <input type="checkbox" @onchange="@((ChangeEventArgs e) => HandleSecondaryMoodChange("Peaceful", e.Value != null && (bool)e.Value))" checked="@secondaryMoods.Contains("Peaceful")" />
+                            <span>Peaceful</span>
+                        </label>
+                        <label class="checkbox-item">
+                            <input type="checkbox" @onchange="@((ChangeEventArgs e) => HandleSecondaryMoodChange("Motivated", e.Value != null && (bool)e.Value))" checked="@secondaryMoods.Contains("Motivated")" />
+                            <span>Motivated</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Tags -->
+                <div class="tags-card">
+                    <h3>🏷️ Tags</h3>
+                    <p class="tags-subtitle">Select tags for this entry</p>
+                    <div class="tags-container">
+                        @foreach (var tag in availableTags)
+                        {
+                            <button 
+                                class="tag-button @(selectedTags.Contains(tag) ? "selected" : "")"
+                                @onclick="() => ToggleTag(tag)"
+                            >
+                                @tag
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="entry-actions">
+            <button class="delete-button" @onclick="DeleteEntry">🗑️ Delete Entry</button>
+            <button class="save-button" @onclick="SaveEntry">💾 Update Entry</button>
+        </div>
+
+        @if (!string.IsNullOrEmpty(message))
+        {
+            <div class="@($"message {(isSuccess ? "success" : "error")}")">@message</div>
+        }
+    }
+    else
+    {
+        <div class="loading">Loading entry...</div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string EntryId { get; set; } = "";
+
+    private JournalEntry? currentEntry;
+    private string entryText = "";
+    private string primaryMood = "";
+    private List<string> secondaryMoods = new List<string>();
+    private List<string> selectedTags = new List<string>();
+    private List<string> availableTags = new() { "Work", "Health", "Travel", "Fitness" };
+    private string message = "";
+    private bool isSuccess = false;
+
+    protected override void OnInitialized()
+    {
+        LoadEntry();
+    }
+
+    private void LoadEntry()
+    {
+        currentEntry = JournalService.GetEntry(EntryId);
+        if (currentEntry != null)
+        {
+            entryText = currentEntry.Text;
+            primaryMood = currentEntry.PrimaryMood;
+            secondaryMoods = new List<string>(currentEntry.SecondaryMoods);
+            selectedTags = new List<string>(currentEntry.Tags);
+        }
+    }
+
+    private void HandleSecondaryMoodChange(string mood, bool isChecked)
+    {
+        if (isChecked)
+        {
+            if (secondaryMoods.Count < 2)
+            {
+                secondaryMoods.Add(mood);
+            }
+        }
+        else
+        {
+            secondaryMoods.Remove(mood);
+        }
+    }
+
+    private void ToggleTag(string tag)
+    {
+        if (selectedTags.Contains(tag))
+        {
+            selectedTags.Remove(tag);
+        }
+        else
+        {
+            selectedTags.Add(tag);
+        }
+    }
+
+    private void SaveEntry()
+    {
+        if (string.IsNullOrWhiteSpace(entryText) && string.IsNullOrWhiteSpace(primaryMood))
+        {
+            message = "Please write something or select a mood before saving.";
+            isSuccess = false;
+            return;
+        }
+
+        if (currentEntry != null)
+        {
+            currentEntry.Text = entryText;
+            currentEntry.PrimaryMood = primaryMood;
+            currentEntry.SecondaryMoods = secondaryMoods;
+            currentEntry.Tags = selectedTags;
+
+            JournalService.UpdateEntry(currentEntry);
+
+            message = "Entry updated successfully!";
+            isSuccess = true;
+
+            // Navigate back after delay
+            Task.Delay(1500).ContinueWith(_ => 
+            {
+                Navigation.NavigateTo("/dashboard");
+            });
+        }
+    }
+
+    private void DeleteEntry()
+    {
+        if (currentEntry != null)
+        {
+            JournalService.DeleteEntry(currentEntry.Id);
+            message = "Entry deleted successfully!";
+            isSuccess = true;
+
+            // Navigate back after delay
+            Task.Delay(1500).ContinueWith(_ => 
+            {
+                Navigation.NavigateTo("/dashboard");
+            });
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/dashboard");
+    }
+}
+
+<style>
+.new-entry-container {
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    min-height: 100vh;
+    padding: 24px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+.entry-header {
+    margin-bottom: 24px;
+}
+
+.back-button {
+    padding: 10px 16px;
+    background: white;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    color: #1a1a1a;
+    transition: all 0.3s;
+}
+
+.back-button:hover {
+    background: #f0f0f0;
+    border-color: #999;
+}
+
+.entry-main {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+
+.entry-left {
+    background: white;
+    padding: 24px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.entry-title-section {
+    margin-bottom: 24px;
+}
+
+.entry-title-section h1 {
+    margin: 0 0 12px 0;
+    color: #1a1a1a;
+    font-size: 28px;
+    font-weight: 700;
+}
+
+.entry-meta {
+    display: flex;
+    gap: 24px;
+}
+
+.meta-item {
+    color: #7a8fa3;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.icon {
+    font-size: 18px;
+}
+
+.entry-textarea {
+    width: 100%;
+    height: 400px;
+    padding: 16px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 14px;
+    resize: vertical;
+    transition: border-color 0.3s;
+}
+
+.entry-textarea:focus {
+    outline: none;
+    border-color: #6366f1;
+}
+
+.entry-right {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.feeling-card,
+.feelings-card,
+.tags-card {
+    background: white;
+    padding: 16px;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.feeling-card h3,
+.feelings-card h3,
+.tags-card h3 {
+    margin: 0 0 12px 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1a1a1a;
+}
+
+.feelings-subtitle,
+.tags-subtitle {
+    margin: 0 0 12px 0;
+    color: #7a8fa3;
+    font-size: 12px;
+}
+
+.mood-dropdown {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.checkboxes-group,
+.tags-container {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.checkbox-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.checkbox-item input {
+    cursor: pointer;
+}
+
+.tags-container {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.tag-button {
+    padding: 6px 12px;
+    border: 2px solid #e0e0e0;
+    background: white;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: all 0.3s;
+}
+
+.tag-button:hover {
+    border-color: #6366f1;
+}
+
+.tag-button.selected {
+    background: #6366f1;
+    color: white;
+    border-color: #6366f1;
+}
+
+.entry-actions {
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+}
+
+.delete-button,
+.save-button {
+    padding: 12px 24px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 14px;
+    transition: all 0.3s;
+}
+
+.delete-button {
+    background: #ffe8e8;
+    color: #cc0000;
+}
+
+.delete-button:hover {
+    background: #ffd0d0;
+}
+
+.save-button {
+    background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    color: white;
+}
+
+.save-button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 16px rgba(99, 102, 241, 0.3);
+}
+
+.message {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: 6px;
+    text-align: center;
+    font-weight: 500;
+}
+
+.message.success {
+    background: #d4edda;
+    color: #155724;
+    border: 1px solid #c3e6cb;
+}
+
+.message.error {
+    background: #f8d7da;
+    color: #721c24;
+    border: 1px solid #f5c6cb;
+}
+
+.loading {
+    text-align: center;
+    padding: 40px;
+    color: #7a8fa3;
+    font-size: 16px;
+}
+</style>
+
+<style media="(max-width: 768px)">
+.entry-main {
+    grid-template-columns: 1fr;
+}
+
+.entry-textarea {
+    height: 300px;
+}
+
+.entry-actions {
+    flex-direction: column;
+}
+
+.delete-button,
+.save-button {
+    width: 100%;
+}
+</style>
